@@ -13,7 +13,7 @@ export async function POST(req: Request) {
 
   // Matched by email only - everyone is unique by email for this event.
   const { firstName, email } = parsed.data;
-  const existing = await findBookingByEmail(email);
+  const existing = await findBookingByEmail(email, { excludeCancelled: true });
 
   if (!existing) {
     return NextResponse.json({ duplicate: false });

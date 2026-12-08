@@ -13,9 +13,20 @@ function normalize(value: string): string {
  * against hotelEmail, detailsEmail, or cuestaEmail - in practice all three
  * hold the same value (the form only collects one email now), but a
  * booking created before that consolidation could still have them differ.
+ *
+ * A cancelled booking can't be edited back to life (the edit form just
+ * shows "this booking has been cancelled, submit again"), so anywhere this
+ * is used to decide whether someone may submit a *fresh* booking,
+ * `excludeCancelled` must be true - otherwise someone who cancelled and
+ * wants to rejoin gets stuck in a loop: blocked from submitting again, but
+ * routed to an edit link for a booking that can't be un-cancelled.
  */
-export async function findBookingByEmail(email: string, excludeId?: string) {
+export async function findBookingByEmail(
+  email: string,
+  options?: { excludeId?: string; excludeCancelled?: boolean },
+) {
   const em = normalize(email);
+  const { excludeId, excludeCancelled } = options ?? {};
 
   // The attendee list for one event is small, so fetch everything and
   // compare case-insensitively in JS rather than relying on the DB's
@@ -26,6 +37,7 @@ export async function findBookingByEmail(email: string, excludeId?: string) {
     candidates.find(
       (b) =>
         b.id !== excludeId &&
+        (!excludeCancelled || b.status !== "CANCELLED") &&
         (normalize(b.hotelEmail) === em ||
           normalize(b.detailsEmail) === em ||
           normalize(b.cuestaEmail) === em),

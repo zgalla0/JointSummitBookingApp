@@ -44,7 +44,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ token: s
   }
   const data = parsed.data;
 
-  const conflicting = await findBookingByEmail(data.cuestaEmail, booking.id);
+  const conflicting = await findBookingByEmail(data.cuestaEmail, {
+    excludeId: booking.id,
+    excludeCancelled: true,
+  });
   if (conflicting) {
     return NextResponse.json(
       { error: { formErrors: ["Another booking already exists for this email."] } },

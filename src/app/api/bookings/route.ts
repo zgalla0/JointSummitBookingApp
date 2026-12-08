@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   // Defense in depth: the client already ran the Step 0 duplicate check, but
   // re-verify here in case of a race or a client that skipped it. Everyone
   // is unique by email - no one submits twice under the same address.
-  const existing = await findBookingByEmail(data.cuestaEmail);
+  const existing = await findBookingByEmail(data.cuestaEmail, { excludeCancelled: true });
   if (existing) {
     return NextResponse.json(
       { error: { formErrors: ["A booking already exists for this email."] } },
