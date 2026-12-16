@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatShortDate, formatDateDMY } from "@/lib/format";
+import { findDuplicateBookings } from "@/lib/duplicate-bookings";
 import AdminNav from "@/components/AdminNav";
 import Card from "@/components/ui/Card";
 import ResendBookingInfoButton from "@/components/ResendBookingInfoButton";
+import DeleteDuplicateBookingsButton from "@/components/DeleteDuplicateBookingsButton";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +15,8 @@ export default async function AdminBookingsPage() {
     orderBy: { createdAt: "desc" },
   });
   const activeCount = bookings.filter((b) => b.status === "ACTIVE").length;
+  const { groups: duplicateGroups, ambiguous: ambiguousDuplicates } = findDuplicateBookings(bookings);
+  const staleDuplicateIds = duplicateGroups.flatMap((g) => g.remove.map((b) => b.id));
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-10">
@@ -22,6 +26,85 @@ export default async function AdminBookingsPage() {
           <p className="eyebrow">Admin</p>
           <h1 className="text-3xl font-bold tracking-tight">Bookings</h1>
         </div>
+
+        {(duplicateGroups.length > 0 || ambiguousDuplicates.length > 0) && (
+          <Card eyebrow="Cleanup" title="Duplicate people" className="border-2 border-warning">
+            <div className="space-y-4 text-sm">
+              {duplicateGroups.length > 0 && (
+                <div className="space-y-3">
+                  <p className="text-muted">
+                    Same email on more than one booking - almost always a cancel-then-rejoin from
+                    before that was fixed to update the same booking instead. The active one is kept;
+                    the cancelled one(s) below are safe to delete so the person doesn&apos;t get
+                    duplicate emails.
+                  </p>
+                  <div className="overflow-x-auto rounded-xl border border-hairline">
+                    <table className="w-full min-w-[640px] text-left">
+                      <thead>
+                        <tr className="border-b border-hairline bg-background text-left text-xs text-muted uppercase">
+                          <th className="px-3 py-2 font-semibold">Name</th>
+                          <th className="px-3 py-2 font-semibold">Email</th>
+                          <th className="px-3 py-2 font-semibold">Keeping</th>
+                          <th className="px-3 py-2 font-semibold">Deleting</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {duplicateGroups.map((g) => (
+                          <tr key={g.key} className="border-b border-hairline last:border-0">
+                            <td className="px-3 py-2 font-medium">
+                              {g.keep.firstName} {g.keep.lastName}
+                            </td>
+                            <td className="px-3 py-2">{g.keep.cuestaEmail}</td>
+                            <td className="px-3 py-2">
+                              <Link
+                                href={`/admin/bookings/${g.keep.id}`}
+                                className="font-semibold text-accent-dark hover:underline"
+                              >
+                                {g.keep.status} - created {formatDateDMY(g.keep.createdAt)}
+                              </Link>
+                            </td>
+                            <td className="px-3 py-2">
+                              {g.remove.map((b) => (
+                                <div key={b.id}>
+                                  CANCELLED - created {formatDateDMY(b.createdAt)}
+                                  {b.cancelledAt ? `, cancelled ${formatDateDMY(b.cancelledAt)}` : ""}
+                                </div>
+                              ))}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <DeleteDuplicateBookingsButton bookingIds={staleDuplicateIds} />
+                </div>
+              )}
+              {ambiguousDuplicates.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-muted">
+                    Same email on more than one booking, but not a clean one-active-plus-cancelled
+                    pair (e.g. two active bookings) - review and resolve these manually:
+                  </p>
+                  <ul className="list-disc space-y-1 pl-5">
+                    {ambiguousDuplicates.map((a) => (
+                      <li key={a.key}>
+                        {a.key}:{" "}
+                        {a.bookings.map((b, i) => (
+                          <span key={b.id}>
+                            {i > 0 && ", "}
+                            <Link href={`/admin/bookings/${b.id}`} className="font-semibold text-accent-dark hover:underline">
+                              {b.firstName} {b.lastName} ({b.status})
+                            </Link>
+                          </span>
+                        ))}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </Card>
+        )}
 
         <Card
           eyebrow="Booking info email"
