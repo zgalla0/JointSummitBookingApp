@@ -15,7 +15,7 @@ export default async function AdminBookingsPage() {
   const activeCount = bookings.filter((b) => b.status === "ACTIVE").length;
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-10">
+    <main className="mx-auto w-full max-w-7xl px-4 py-10">
       <AdminNav />
       <div className="space-y-6">
         <div className="animate-in space-y-1">
@@ -39,51 +39,53 @@ export default async function AdminBookingsPage() {
         </Card>
 
         <Card className="overflow-x-auto">
-          <table className="w-full min-w-[840px] text-left text-sm">
+          <table className="w-full min-w-[960px] text-left text-sm">
             <thead>
               <tr className="border-b border-hairline text-xs font-semibold uppercase tracking-wide text-muted">
-                <th className="pb-2 pr-4">Name</th>
-                <th className="pb-2 pr-4">Email</th>
-                <th className="pb-2 pr-4">Stay</th>
-                <th className="pb-2 pr-4">Guests</th>
-                <th className="pb-2 pr-4">Status</th>
-                <th className="pb-2 pr-4">Flagged</th>
-                <th className="pb-2 pr-4">Info last sent</th>
-                <th className="pb-2 pr-4">Booking info</th>
+                <th className="pb-3 pr-6">Name</th>
+                <th className="pb-3 pr-6">Email</th>
+                <th className="pb-3 pr-6">Stay</th>
+                <th className="pb-3 pr-6">Guests</th>
+                <th className="pb-3 pr-6">Status</th>
+                <th className="pb-3 pr-6">Flagged</th>
+                <th className="pb-3 pr-6">Info last sent</th>
+                <th className="pb-3 pr-6">Booking info</th>
               </tr>
             </thead>
             <tbody>
               {bookings.map((b) => (
                 <tr key={b.id} className="border-b border-hairline/60 last:border-0">
-                  <td className="py-2.5 pr-4">
+                  <td className="max-w-[200px] truncate py-3 pr-6">
                     <Link href={`/admin/bookings/${b.id}`} className="font-semibold text-accent-dark hover:underline">
                       {b.firstName} {b.lastName}
                     </Link>
                   </td>
-                  <td className="py-2.5 pr-4 text-muted">{b.hotelEmail}</td>
-                  <td className="py-2.5 pr-4 whitespace-nowrap">
+                  <td className="max-w-[220px] truncate py-3 pr-6 text-muted">{b.hotelEmail}</td>
+                  <td className="py-3 pr-6 whitespace-nowrap">
                     {b.isAttending ? `${formatShortDate(b.stayStart)} - ${formatShortDate(b.stayEnd)}` : "-"}
                   </td>
-                  <td className="py-2.5 pr-4">{b.guests.length}</td>
-                  <td className="py-2.5 pr-4">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                        b.status === "ACTIVE" ? "bg-accent-soft text-accent-dark" : "bg-black/5 text-muted"
-                      }`}
-                    >
-                      {b.status}
-                    </span>
-                    {!b.isAttending && (
-                      <span className="ml-1 rounded-full bg-pay-self-soft px-2 py-0.5 text-xs font-semibold text-pay-self-text">
-                        Not attending
+                  <td className="py-3 pr-6 whitespace-nowrap">{b.guests.length}</td>
+                  <td className="py-3 pr-6">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span
+                        className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${
+                          b.status === "ACTIVE" ? "bg-accent-soft text-accent-dark" : "bg-black/5 text-muted"
+                        }`}
+                      >
+                        {b.status}
                       </span>
-                    )}
+                      {!b.isAttending && (
+                        <span className="whitespace-nowrap rounded-full bg-pay-self-soft px-2 py-0.5 text-xs font-semibold text-pay-self-text">
+                          Not attending
+                        </span>
+                      )}
+                    </div>
                   </td>
-                  <td className="py-2.5 pr-4">{b.flaggedForReview ? "⚠️" : ""}</td>
-                  <td className="py-2.5 pr-4 whitespace-nowrap text-muted">
+                  <td className="py-3 pr-6 whitespace-nowrap">{b.flaggedForReview ? "⚠️" : ""}</td>
+                  <td className="py-3 pr-6 whitespace-nowrap text-muted">
                     {b.bookingInfoSentAt ? formatDateDMY(b.bookingInfoSentAt) : "Never"}
                   </td>
-                  <td className="py-2.5 pr-4">
+                  <td className="py-3 pr-6 whitespace-nowrap">
                     <ResendBookingInfoButton bookingId={b.id} />
                   </td>
                 </tr>
