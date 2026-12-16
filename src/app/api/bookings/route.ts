@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { bookingFormSchema } from "@/lib/booking-schema";
-import { findBookingByEmail } from "@/lib/duplicate-check";
+import { findBookingByEmail, findCancelledBookingByEmail } from "@/lib/duplicate-check";
 import { prisma } from "@/lib/prisma";
 import { generateMagicLinkToken, magicLinkExpiry, magicLinkUrl } from "@/lib/magic-link";
 import { sendConfirmationEmail, sendPlanningTeamNotesEmail } from "@/lib/email";
@@ -42,18 +42,45 @@ export async function POST(req: Request) {
 
   const magicLinkToken = generateMagicLinkToken();
 
-  const booking = await prisma.booking.create({
-    data: {
-      ...bookingWriteData(data, needsRoomType),
-      magicLinkToken,
-      magicLinkExpiresAt: magicLinkExpiry(),
-      bookingInfoSentAt: new Date(),
-      guests: {
-        create: guestWriteData(data.isAttending ? data.guests : []),
-      },
-    },
-    include: { guests: true },
-  });
+  // If this email belongs to a cancelled booking, reactivate that same row
+  // instead of creating a second one - otherwise every cancel-then-rejoin
+  // leaves a stale cancelled row behind forever, duplicating the person in
+  // every admin list and export.
+  const cancelledBooking = await findCancelledBookingByEmail(data.cuestaEmail);
+
+  const booking = cancelledBooking
+    ? await prisma.$transaction(async (tx) => {
+        await tx.bookingGuest.deleteMany({ where: { bookingId: cancelledBooking.id } });
+        return tx.booking.update({
+          where: { id: cancelledBooking.id },
+          data: {
+            ...bookingWriteData(data, needsRoomType),
+            status: "ACTIVE",
+            cancelledAt: null,
+            cancelledByAdmin: false,
+            hotelExportClearedAt: null,
+            magicLinkToken,
+            magicLinkExpiresAt: magicLinkExpiry(),
+            bookingInfoSentAt: new Date(),
+            guests: {
+              create: guestWriteData(data.isAttending ? data.guests : []),
+            },
+          },
+          include: { guests: true },
+        });
+      })
+    : await prisma.booking.create({
+        data: {
+          ...bookingWriteData(data, needsRoomType),
+          magicLinkToken,
+          magicLinkExpiresAt: magicLinkExpiry(),
+          bookingInfoSentAt: new Date(),
+          guests: {
+            create: guestWriteData(data.isAttending ? data.guests : []),
+          },
+        },
+        include: { guests: true },
+      });
 
   const magicLink = magicLinkUrl(magicLinkToken);
 

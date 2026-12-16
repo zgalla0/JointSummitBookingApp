@@ -44,3 +44,18 @@ export async function findBookingByEmail(
     ) ?? null
   );
 }
+
+/** The cancelled-booking counterpart to findBookingByEmail's excludeCancelled
+ *  - used by the booking-creation route to find a cancelled booking to
+ *  *reactivate* in place rather than leaving it behind as a second, stale
+ *  row once someone rejoins under the same email. */
+export async function findCancelledBookingByEmail(email: string) {
+  const em = normalize(email);
+  const candidates = await prisma.booking.findMany({ where: { status: "CANCELLED" } });
+  return (
+    candidates.find(
+      (b) =>
+        normalize(b.hotelEmail) === em || normalize(b.detailsEmail) === em || normalize(b.cuestaEmail) === em,
+    ) ?? null
+  );
+}
