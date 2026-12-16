@@ -18,11 +18,13 @@ export default function ResendBookingInfoButton(props: Props) {
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  const [resultHasIssue, setResultHasIssue] = useState(false);
   const [singleStatus, setSingleStatus] = useState<SingleStatus>("idle");
 
   async function send() {
     setSending(true);
     setResult(null);
+    setResultHasIssue(false);
     try {
       const res = await fetch("/api/admin/resend-booking-info", {
         method: "POST",
@@ -31,11 +33,22 @@ export default function ResendBookingInfoButton(props: Props) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error?.formErrors?.[0] ?? "Something went wrong.");
-      setResult(`Sent ${data.sent} email${data.sent === 1 ? "" : "s"}.`);
+      const parts = [`Sent ${data.sent} email${data.sent === 1 ? "" : "s"}.`];
+      if (data.failed > 0) parts.push(`${data.failed} failed.`);
+      if (data.stopReason) {
+        parts.push(
+          `Stopped early - ${data.stopReason}${
+            data.notAttempted > 0 ? ` ${data.notAttempted} more weren't attempted yet - try again once that clears.` : ""
+          }`,
+        );
+      }
+      setResult(parts.join(" "));
+      setResultHasIssue(data.failed > 0 || Boolean(data.stopReason));
       setConfirming(false);
       router.refresh();
     } catch (err) {
       setResult(err instanceof Error ? err.message : "Something went wrong.");
+      setResultHasIssue(true);
     } finally {
       setSending(false);
     }
@@ -89,13 +102,16 @@ export default function ResendBookingInfoButton(props: Props) {
           variant="secondary"
           onClick={() => {
             setResult(null);
+            setResultHasIssue(false);
             setConfirming(true);
           }}
           disabled={sending || count === 0}
         >
           {`Email everyone their booking info (${count})`}
         </Button>
-        {result && <p className="text-sm text-muted">{result}</p>}
+        {result && (
+          <p className={`text-sm ${resultHasIssue ? "font-semibold text-warning" : "text-muted"}`}>{result}</p>
+        )}
       </div>
     );
   }

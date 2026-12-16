@@ -24,15 +24,44 @@ export async function POST(req: Request) {
   }
 
   const sentAt = new Date();
+  const failed: string[] = [];
+  let stopReason: string | null = null;
+  let attempted = 0;
+
   for (const booking of bookings) {
-    await sendConfirmationEmail({
+    attempted++;
+    const result = await sendConfirmationEmail({
       to: booking.detailsEmail,
       firstName: booking.firstName,
       magicLink: magicLinkUrl(booking.magicLinkToken),
       booking,
     });
-    await prisma.booking.update({ where: { id: booking.id }, data: { bookingInfoSentAt: sentAt } });
+    if (result.ok) {
+      await prisma.booking.update({ where: { id: booking.id }, data: { bookingInfoSentAt: sentAt } });
+    } else {
+      failed.push(booking.detailsEmail);
+      // A per-day/per-month sending cap (not a transient rate limit - that's
+      // already retried inside sendEmail) means every remaining send will
+      // fail the same way, so stop instead of burning through the rest of
+      // the list to find that out one at a time.
+      if (result.errorName && /limit|quota/i.test(result.errorName)) {
+        stopReason = result.message ?? "Resend's sending limit was reached.";
+        break;
+      }
+    }
+    // Resend's rate limit is 2 requests/second - pace a bulk send well under
+    // that instead of firing every one back-to-back, so a big list doesn't
+    // silently lose a chunk of sends to 429s (sendEmail already retries
+    // once on its own, but spacing these out means it rarely needs to).
+    if (bookings.length > 1) await new Promise((resolve) => setTimeout(resolve, 600));
   }
 
-  return NextResponse.json({ sent: bookings.length, sentAt: sentAt.toISOString() });
+  return NextResponse.json({
+    sent: attempted - failed.length,
+    failed: failed.length,
+    failedEmails: failed,
+    notAttempted: bookings.length - attempted,
+    stopReason,
+    sentAt: sentAt.toISOString(),
+  });
 }

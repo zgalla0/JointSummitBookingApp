@@ -144,7 +144,18 @@ function FlightSection({ title, groups }: { title: string; groups: FlightGroup[]
                 {group.entries.length === 1 ? "person" : "people"}
               </p>
               <div className="overflow-x-auto rounded-xl border border-hairline">
-                <table className="w-full min-w-[500px] text-sm">
+                {/* Fixed, percentage-based column widths (same colgroup in every
+                    group's table, in both Arrivals and Departures) so Name/
+                    Airline/Flight #/Time line up from one table to the next
+                    instead of each table sizing its columns off its own
+                    content. */}
+                <table className="w-full min-w-[500px] table-fixed text-sm">
+                  <colgroup>
+                    <col className="w-[38%]" />
+                    <col className="w-[22%]" />
+                    <col className="w-[18%]" />
+                    <col className="w-[22%]" />
+                  </colgroup>
                   <thead>
                     <tr className="border-b border-hairline bg-background text-left text-xs text-muted uppercase">
                       <th className="px-3 py-2 font-semibold">Name</th>
@@ -156,10 +167,10 @@ function FlightSection({ title, groups }: { title: string; groups: FlightGroup[]
                   <tbody>
                     {group.entries.map((entry) => (
                       <tr key={entry.bookingId} className="border-b border-hairline last:border-0">
-                        <td className="px-3 py-2 font-medium">{entry.name}</td>
-                        <td className="px-3 py-2">{entry.airline}</td>
+                        <td className="truncate px-3 py-2 font-medium">{entry.name}</td>
+                        <td className="truncate px-3 py-2">{entry.airline}</td>
                         <td className="px-3 py-2">{entry.flightNumber || "-"}</td>
-                        <td className="px-3 py-2">
+                        <td className="whitespace-nowrap px-3 py-2">
                           {entry.dateTime.toISOString().slice(11, 16)} UTC
                         </td>
                       </tr>

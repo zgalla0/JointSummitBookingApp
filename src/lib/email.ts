@@ -38,22 +38,48 @@ function summitInfoAtAGlanceText(): string {
   ].join("\n");
 }
 
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export type SendResult = { ok: true } | { ok: false; errorName?: string; message?: string };
+
 /** Every outbound email goes through here. With no RESEND_API_KEY set (e.g.
  *  local dev without one configured), this falls back to logging exactly
  *  what would have been sent, so the rest of the app behaves the same with
- *  or without real sending wired up. A Resend-side failure is logged, not
- *  thrown - a notification email failing to send should never break the
- *  booking/cancel/edit flow it's attached to. */
-async function sendEmail({ to, subject, text }: { to: string | string[]; subject: string; text: string }) {
+ *  or without real sending wired up. A Resend-side failure is logged rather
+ *  than thrown - a notification email failing to send should never break
+ *  the booking/cancel/edit flow it's attached to. Retries once, since
+ *  Resend's per-second rate limit is easy to trip during a bulk send and
+ *  shows up as a transient error - but NOT for a daily/monthly sending-
+ *  limit error (errorName containing "limit" or "quota"), since that won't
+ *  resolve on retry and the caller needs to know right away, not after a
+ *  pointless wait. Returns the outcome (not just a boolean) so a caller
+ *  sending to many people at once (see /api/admin/resend-booking-info) can
+ *  report real counts, and tell a hard cap apart from an ordinary blip. */
+async function sendEmail({
+  to,
+  subject,
+  text,
+}: {
+  to: string | string[];
+  subject: string;
+  text: string;
+}): Promise<SendResult> {
   if (!resend) {
     console.log(`[email stub - no RESEND_API_KEY set] would send "${subject}" to ${to}`);
-    return;
+    return { ok: true };
   }
 
-  const { error } = await resend.emails.send({ from: RESEND_FROM_EMAIL, to, subject, text });
-  if (error) {
-    console.error(`[email] Resend error sending "${subject}" to ${to}:`, error);
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const { error } = await resend.emails.send({ from: RESEND_FROM_EMAIL, to, subject, text });
+    if (!error) return { ok: true };
+    console.error(`[email] Resend error (attempt ${attempt}/2) sending "${subject}" to ${to}:`, error);
+    const isHardLimit = /limit|quota/i.test(`${error.name} ${error.message}`);
+    if (isHardLimit || attempt === 2) return { ok: false, errorName: error.name, message: error.message };
+    await sleep(1100);
   }
+  return { ok: false };
 }
 
 /** Like sendEmail, but for the two admin-facing notices whose destination
@@ -72,8 +98,8 @@ async function sendToConfiguredAddress(
   await sendEmail({ to, subject, text });
 }
 
-export async function sendConfirmationEmail(data: BookingEmailData) {
-  await sendEmail({
+export async function sendConfirmationEmail(data: BookingEmailData): Promise<SendResult> {
+  return sendEmail({
     to: data.to,
     subject: "You're all set for the Q1 Summit!",
     text: [
