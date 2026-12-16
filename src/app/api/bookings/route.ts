@@ -47,6 +47,7 @@ export async function POST(req: Request) {
       ...bookingWriteData(data, needsRoomType),
       magicLinkToken,
       magicLinkExpiresAt: magicLinkExpiry(),
+      bookingInfoSentAt: new Date(),
       guests: {
         create: guestWriteData(data.isAttending ? data.guests : []),
       },

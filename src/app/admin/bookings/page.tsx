@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
-import { formatShortDate } from "@/lib/format";
+import { formatShortDate, formatDateDMY } from "@/lib/format";
 import AdminNav from "@/components/AdminNav";
 import Card from "@/components/ui/Card";
+import ResendBookingInfoButton from "@/components/ResendBookingInfoButton";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export default async function AdminBookingsPage() {
     include: { guests: true },
     orderBy: { createdAt: "desc" },
   });
+  const activeCount = bookings.filter((b) => b.status === "ACTIVE").length;
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-10">
@@ -21,8 +23,23 @@ export default async function AdminBookingsPage() {
           <h1 className="text-3xl font-bold tracking-tight">Bookings</h1>
         </div>
 
+        <Card
+          eyebrow="Booking info email"
+          title="Re-send the confirmation email"
+          className="text-sm text-muted"
+        >
+          <div className="space-y-3">
+            <p>
+              Sends everyone the same email they got when they submitted the form - their magic link
+              plus their current booking details - to every active booking. Use the per-person button
+              in the table below for someone who asks for just their own.
+            </p>
+            <ResendBookingInfoButton count={activeCount} />
+          </div>
+        </Card>
+
         <Card className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-sm">
+          <table className="w-full min-w-[840px] text-left text-sm">
             <thead>
               <tr className="border-b border-hairline text-xs font-semibold uppercase tracking-wide text-muted">
                 <th className="pb-2 pr-4">Name</th>
@@ -31,6 +48,8 @@ export default async function AdminBookingsPage() {
                 <th className="pb-2 pr-4">Guests</th>
                 <th className="pb-2 pr-4">Status</th>
                 <th className="pb-2 pr-4">Flagged</th>
+                <th className="pb-2 pr-4">Info last sent</th>
+                <th className="pb-2 pr-4">Booking info</th>
               </tr>
             </thead>
             <tbody>
@@ -61,11 +80,17 @@ export default async function AdminBookingsPage() {
                     )}
                   </td>
                   <td className="py-2.5 pr-4">{b.flaggedForReview ? "⚠️" : ""}</td>
+                  <td className="py-2.5 pr-4 whitespace-nowrap text-muted">
+                    {b.bookingInfoSentAt ? formatDateDMY(b.bookingInfoSentAt) : "Never"}
+                  </td>
+                  <td className="py-2.5 pr-4">
+                    <ResendBookingInfoButton bookingId={b.id} />
+                  </td>
                 </tr>
               ))}
               {bookings.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-muted">
+                  <td colSpan={8} className="py-6 text-center text-muted">
                     No bookings yet.
                   </td>
                 </tr>

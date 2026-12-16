@@ -123,6 +123,11 @@ model Booking {
   // Export pull, even ones after it was already included in a prior send.
   hotelExportClearedAt DateTime?
 
+  // Set whenever the booking-confirmation email is (re)sent to this
+  // attendee - at original submission, and again on every admin-triggered
+  // resend (bulk or per-person) from the Bookings page.
+  bookingInfoSentAt DateTime?
+
   // Magic link
   magicLinkToken     String    @unique
   magicLinkExpiresAt DateTime

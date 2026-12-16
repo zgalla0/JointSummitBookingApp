@@ -21,3 +21,11 @@ export function formatMonthDay(date: Date | string): string {
 export function toISODate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
+
+/** Formats as e.g. "16-Dec-2026" (day-month-year, no time), using UTC
+ *  fields for consistency with the other date formatters here. */
+export function formatDateDMY(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${day}-${MONTH[d.getUTCMonth()]}-${d.getUTCFullYear()}`;
+}
