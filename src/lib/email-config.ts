@@ -20,3 +20,8 @@ export const ADMIN_NOTIFICATION_EMAILS = (process.env.ADMIN_NOTIFICATION_EMAIL ?
   .split(",")
   .map((email) => email.trim())
   .filter((email) => email.length > 0);
+
+// CC'd on every Buddy Group email so the planning team sees each one (and
+// any reply-all responses). Same list used for the other admin-facing
+// notices, so it only needs to be configured in one place.
+export const BUDDY_GROUP_CC_EMAILS = ADMIN_NOTIFICATION_EMAILS;

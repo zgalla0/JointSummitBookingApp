@@ -250,3 +250,43 @@ model RosterUpload {
   rows       String // JSON-encoded RosterRow[]
   uploadedAt DateTime @default(now())
 }
+
+// A Buddy Group ("mix US/LATAM attendees into groups of 3-5") - generated
+// from active bookings, editable by an admin before sending, and persisted
+// as a draft so leaving the page doesn't lose edits. Not linked to Booking
+// via a Prisma relation (just a plain bookingId) so this feature can't
+// affect Booking's own migrations/cascades - membership is looked up by id
+// against the current booking list at read time instead.
+model BuddyGroup {
+  id          String    @id @default(cuid())
+  groupNumber Int
+  sentAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  members BuddyGroupMember[]
+
+  @@index([groupNumber])
+}
+
+model BuddyGroupMember {
+  id        String     @id @default(cuid())
+  groupId   String
+  group     BuddyGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  bookingId String
+  createdAt DateTime   @default(now())
+
+  @@unique([bookingId])
+  @@index([groupId])
+}
+
+// Audit log for buddy-email sends, same shape/purpose as BookingEditLog -
+// one row per "Send buddy emails" click, reusing the Dani V/Tyler/Zahra/
+// Other dropdown pattern from the Hotel export puller field.
+model BuddyGroupSendLog {
+  id         String   @id @default(cuid())
+  sentBy     String
+  groupCount Int
+  emailCount Int
+  createdAt  DateTime @default(now())
+}

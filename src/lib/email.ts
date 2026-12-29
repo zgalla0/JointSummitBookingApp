@@ -59,20 +59,22 @@ export type SendResult = { ok: true } | { ok: false; errorName?: string; message
  *  report real counts, and tell a hard cap apart from an ordinary blip. */
 async function sendEmail({
   to,
+  cc,
   subject,
   text,
 }: {
   to: string | string[];
+  cc?: string[];
   subject: string;
   text: string;
 }): Promise<SendResult> {
   if (!resend) {
-    console.log(`[email stub - no RESEND_API_KEY set] would send "${subject}" to ${to}`);
+    console.log(`[email stub - no RESEND_API_KEY set] would send "${subject}" to ${to}${cc?.length ? ` (cc: ${cc})` : ""}`);
     return { ok: true };
   }
 
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const { error } = await resend.emails.send({ from: RESEND_FROM_EMAIL, to, subject, text });
+    const { error } = await resend.emails.send({ from: RESEND_FROM_EMAIL, to, cc, subject, text });
     if (!error) return { ok: true };
     console.error(`[email] Resend error (attempt ${attempt}/2) sending "${subject}" to ${to}:`, error);
     const isHardLimit = /limit|quota/i.test(`${error.name} ${error.message}`);
@@ -287,4 +289,15 @@ export async function sendPlanningTeamNotesEmail(data: { fromName: string; notes
       `Their link: ${data.magicLink}`,
     ].join("\n"),
   });
+}
+
+// Admin-triggered (from the Buddy Groups page): one email per group, every
+// member in `to` so everyone can reply-all, planning team on `cc`.
+export async function sendBuddyGroupEmail(data: {
+  to: string[];
+  cc: string[];
+  subject: string;
+  text: string;
+}): Promise<SendResult> {
+  return sendEmail({ to: data.to, cc: data.cc, subject: data.subject, text: data.text });
 }
