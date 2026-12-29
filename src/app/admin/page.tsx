@@ -29,6 +29,19 @@ function Stat({ label, value }: { label: string; value: string | number }) {
   );
 }
 
+/** The one number that answers "how many people are actually going to be
+ *  at this event" - booking holders plus their companions - called out in
+ *  an accent-colored block above the attendee/companion breakdown, so it
+ *  reads first without hiding the detail underneath it. */
+function TotalAttendingStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-lg bg-accent-soft px-3 py-2">
+      <p className="text-2xl font-bold tracking-tight text-accent-dark">{value}</p>
+      <p className="text-sm font-semibold text-accent-dark">{label}</p>
+    </div>
+  );
+}
+
 /** Like Stat, but leads with the percentage of the whole (the number that
  *  actually answers "how much interest is there") and tucks the raw count
  *  alongside it in smaller text - rather than a bare count, which doesn't
@@ -176,14 +189,16 @@ export default async function AdminDashboardPage() {
         <Card eyebrow="Attendance" title="Events">
           <div className="flex flex-wrap gap-4">
             <StatGroup>
-              <Stat label="Happy Hour" value={stats.happyHour} />
+              <TotalAttendingStat label="Total at Happy Hour" value={stats.happyHour + stats.happyHourPlusOne} />
+              <Stat label="Happy Hour (booking holder)" value={stats.happyHour} />
               <Stat label="Happy Hour companion" value={stats.happyHourPlusOne} />
             </StatGroup>
             <StatGroup>
-              <Stat label="All Hands" value={stats.allHands} />
+              <TotalAttendingStat label="Total at All Hands" value={stats.allHands} />
             </StatGroup>
             <StatGroup>
-              <Stat label="Dinner" value={stats.dinner} />
+              <TotalAttendingStat label="Total at Dinner" value={stats.dinner + stats.dinnerPlusOne} />
+              <Stat label="Dinner (booking holder)" value={stats.dinner} />
               <Stat label="Dinner companion" value={stats.dinnerPlusOne} />
             </StatGroup>
           </div>

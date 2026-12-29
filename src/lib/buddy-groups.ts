@@ -13,6 +13,7 @@ export type BuddyPerson = {
   region: BuddyRegion;
   cuestaEmail: string;
   title: string | null; // resolved from the roster upload by email, or null if unmatched
+  employmentType: string | null; // resolved from the roster upload by email, or null if unmatched
   flightArrivalAirline: string | null;
   flightArrivalNumber: string | null;
   flightArrival: Date | null;
@@ -116,38 +117,81 @@ export function generateBuddyGroups(people: BuddyPerson[]): GeneratedGroupWithWa
 
 // --- Slack-starter selection -------------------------------------------
 
-// Never pick anyone with one of these titles (exact match, trimmed,
-// case-insensitive - no "contains" matching: "Associate Principal"
-// contains "Associate" and "Senior Manager" contains "Manager", so a loose
-// match would wrongly exclude/include people).
+// Never pick anyone whose title is any kind of manager (checked by
+// substring, since the roster has many manager variants beyond the plain
+// "Manager"/"Senior Manager" the original spec named - e.g. "Sr. Manager",
+// "Manager Data Engineering", "Data Science Manager") or one of these
+// senior-leadership titles (exact match, trimmed, case-insensitive).
 export const BUDDY_STARTER_EXCLUDED_TITLES = [
   "partner",
   "principal",
   "associate principal",
-  "senior manager",
-  "manager",
+  "controller",
+  "head of people",
+  "latin america chief of staff",
 ];
-
-// Seniority order (most junior first) for titles that *are* eligible.
-// Analyst before Associate per spec; anything else seen on the roster that
-// isn't in the excluded list falls in after Associate (more senior than
-// the two titles the spec names explicitly, but still eligible) unless/
-// until a human confirms a different ordering once real roster data is
-// available - see the admin page's "Title values found" note.
-export const BUDDY_STARTER_SENIORITY_ORDER = ["analyst", "associate", "senior associate"];
 
 function normalizeTitle(title: string | null | undefined): string {
   return (title ?? "").trim().toLowerCase();
 }
 
+function isExcludedTitle(normalized: string): boolean {
+  if (!normalized) return false;
+  if (normalized.includes("manager")) return true;
+  return BUDDY_STARTER_EXCLUDED_TITLES.includes(normalized);
+}
+
+function normalizeEmploymentType(employmentType: string | null | undefined): string {
+  return (employmentType ?? "").trim().toLowerCase();
+}
+
+function isContractor(employmentType: string | null | undefined): boolean {
+  return normalizeEmploymentType(employmentType).includes("contractor");
+}
+
+/** Excluded from being picked as Slack starter if their title is a
+ *  manager/senior-leadership title (see isExcludedTitle) OR the roster
+ *  marks them as a contractor, regardless of title. */
+function isExcludedPerson(member: BuddyPerson): boolean {
+  return isExcludedTitle(normalizeTitle(member.title)) || isContractor(member.employmentType);
+}
+
+// Seniority tiers (most junior first) for titles that *are* eligible,
+// matched by keyword since the roster has many more individual-contributor
+// titles than the original spec's "Analyst, Associate, Senior Associate"
+// example. Within a tier, people are tied and broken alphabetically by
+// first name.
+const SENIORITY_KEYWORD_TIERS: { test: (t: string) => boolean }[] = [
+  // Tier 0 - explicitly junior/entry titles.
+  { test: (t) => t.includes("junior") || t.startsWith("jr.") || t.startsWith("jr ") },
+  // Tier 1 - plain analyst-level roles.
+  { test: (t) => t === "analyst" || t.includes("analyst") },
+  // Tier 2 - plain associate-level roles (not senior/sr.).
+  { test: (t) => (t === "associate" || t.includes("associate") || t.includes("coordinator")) && !isSeniorPrefixed(t) },
+  // Tier 4 (checked after tier 3 below in titleRank) - senior/sr.-prefixed roles.
+  // Tier 3 - everything else not yet matched (mid-level individual
+  // contributors: engineer, scientist, architect, lead, specialist, etc).
+];
+
+function isSeniorPrefixed(t: string): boolean {
+  return t.includes("senior") || t.startsWith("sr.") || t.startsWith("sr ");
+}
+
+const MID_TIER_RANK = SENIORITY_KEYWORD_TIERS.length;
+const SENIOR_TIER_RANK = SENIORITY_KEYWORD_TIERS.length + 1;
+const UNKNOWN_TITLE_RANK = SENIORITY_KEYWORD_TIERS.length + 2;
+
 function titleRank(title: string | null): number {
   const normalized = normalizeTitle(title);
-  const idx = BUDDY_STARTER_SENIORITY_ORDER.indexOf(normalized);
-  if (idx >= 0) return idx;
-  // A title we don't recognize (and isn't excluded) - treat as more senior
-  // than the known junior titles, but still eligible, per "fall back to
-  // the next most junior person whose title is not excluded."
-  return BUDDY_STARTER_SENIORITY_ORDER.length;
+  if (!normalized) return UNKNOWN_TITLE_RANK;
+  if (isSeniorPrefixed(normalized)) return SENIOR_TIER_RANK;
+  for (let i = 0; i < SENIORITY_KEYWORD_TIERS.length; i++) {
+    if (SENIORITY_KEYWORD_TIERS[i].test(normalized)) return i;
+  }
+  // Mid-level individual-contributor title that isn't junior/analyst/
+  // associate/senior-prefixed (engineer, scientist, architect, lead, etc)
+  // - more senior than associate, less senior than anything senior-prefixed.
+  return MID_TIER_RANK;
 }
 
 /** Picks who starts the group's Slack channel: the most junior eligible
@@ -162,12 +206,11 @@ export function pickSlackStarter(members: BuddyPerson[]): {
   if (members.length === 0) return { starterId: null, usedUnknown: false };
 
   const eligible = members.filter((m) => {
-    const normalized = normalizeTitle(m.title);
-    if (!normalized) return false; // unknown title - only a last resort
-    return !BUDDY_STARTER_EXCLUDED_TITLES.includes(normalized);
+    if (isExcludedPerson(m)) return false;
+    return !!normalizeTitle(m.title); // unknown title - only a last resort
   });
 
-  const pool = eligible.length > 0 ? eligible : members.filter((m) => !BUDDY_STARTER_EXCLUDED_TITLES.includes(normalizeTitle(m.title)));
+  const pool = eligible.length > 0 ? eligible : members.filter((m) => !isExcludedPerson(m));
   const candidates = pool.length > 0 ? pool : members;
 
   const sorted = [...candidates].sort((a, b) => {
@@ -179,4 +222,23 @@ export function pickSlackStarter(members: BuddyPerson[]): {
   const starter = sorted[0];
   const usedUnknown = !normalizeTitle(starter.title);
   return { starterId: starter.bookingId, usedUnknown };
+}
+
+/** For the admin page's "roster titles on file" confirmation list - sorts
+ *  the distinct titles on the roster into "won't be picked as Slack
+ *  starter" vs "can be picked" (most junior first), so an admin can check
+ *  the ranking at a glance instead of reading a run-on sentence. */
+export function classifyRosterTitlesForDisplay(titles: string[]): {
+  excluded: string[];
+  eligibleMostJuniorFirst: string[];
+} {
+  const excluded: string[] = [];
+  const eligible: string[] = [];
+  for (const title of titles) {
+    if (isExcludedTitle(normalizeTitle(title))) excluded.push(title);
+    else eligible.push(title);
+  }
+  eligible.sort((a, b) => titleRank(a) - titleRank(b) || a.localeCompare(b));
+  excluded.sort((a, b) => a.localeCompare(b));
+  return { excluded, eligibleMostJuniorFirst: eligible };
 }

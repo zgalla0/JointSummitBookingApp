@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { loadRosterTitlesByEmail } from "./buddy-group-roster";
+import { loadRosterInfoByEmail } from "./buddy-group-roster";
 import { generateBuddyGroups, type BuddyPerson, type BuddyRegion, type GroupWarning, pickSlackStarter } from "./buddy-groups";
 
 function regionLabel(location: "US_CAN_IRE" | "LATAM"): BuddyRegion {
@@ -14,9 +14,9 @@ function normalizeEmail(email: string): string {
  *  from the current roster upload by email). This is the full pool the
  *  grouping algorithm (and the "unassigned" list) draws from. */
 export async function loadActiveBuddyPeople(): Promise<BuddyPerson[]> {
-  const [bookings, titlesByEmail] = await Promise.all([
+  const [bookings, rosterByEmail] = await Promise.all([
     prisma.booking.findMany({ where: { status: "ACTIVE" } }),
-    loadRosterTitlesByEmail(),
+    loadRosterInfoByEmail(),
   ]);
 
   return bookings.map((b) => ({
@@ -25,7 +25,8 @@ export async function loadActiveBuddyPeople(): Promise<BuddyPerson[]> {
     lastName: b.lastName,
     region: regionLabel(b.location),
     cuestaEmail: b.cuestaEmail,
-    title: titlesByEmail.get(normalizeEmail(b.cuestaEmail)) ?? null,
+    title: rosterByEmail.get(normalizeEmail(b.cuestaEmail))?.title ?? null,
+    employmentType: rosterByEmail.get(normalizeEmail(b.cuestaEmail))?.employmentType ?? null,
     flightArrivalAirline: b.flightArrivalAirline,
     flightArrivalNumber: b.flightArrivalNumber,
     flightArrival: b.flightArrival,
@@ -61,10 +62,10 @@ function computeWarnings(members: BuddyPerson[]): GroupWarning[] {
  *  starter) are always recomputed live rather than trusting whatever was
  *  true at generation time. */
 export async function loadDraftGroups(): Promise<{ groups: DraftGroup[]; unassigned: BuddyPerson[] }> {
-  const [groupRows, activePeople, titlesByEmail, allBookings] = await Promise.all([
+  const [groupRows, activePeople, rosterByEmail, allBookings] = await Promise.all([
     prisma.buddyGroup.findMany({ orderBy: { groupNumber: "asc" }, include: { members: true } }),
     loadActiveBuddyPeople(),
-    loadRosterTitlesByEmail(),
+    loadRosterInfoByEmail(),
     prisma.booking.findMany(),
   ]);
 
@@ -90,7 +91,8 @@ export async function loadDraftGroups(): Promise<{ groups: DraftGroup[]; unassig
             lastName: booking.lastName,
             region: regionLabel(booking.location),
             cuestaEmail: booking.cuestaEmail,
-            title: titlesByEmail.get(normalizeEmail(booking.cuestaEmail)) ?? null,
+            title: rosterByEmail.get(normalizeEmail(booking.cuestaEmail))?.title ?? null,
+            employmentType: rosterByEmail.get(normalizeEmail(booking.cuestaEmail))?.employmentType ?? null,
             flightArrivalAirline: booking.flightArrivalAirline,
             flightArrivalNumber: booking.flightArrivalNumber,
             flightArrival: booking.flightArrival,
@@ -138,7 +140,12 @@ export async function regenerateBuddyGroups(): Promise<void> {
   });
 }
 
-export async function moveMemberToGroup(bookingId: string, toGroupNumber: number): Promise<void> {
+export async function moveMemberToGroup(bookingId: string, toGroupNumber: number | null): Promise<void> {
+  if (toGroupNumber === null) {
+    await prisma.buddyGroupMember.deleteMany({ where: { bookingId } });
+    return;
+  }
+
   const targetGroup = await prisma.buddyGroup.findFirst({ where: { groupNumber: toGroupNumber } });
   if (!targetGroup) throw new Error("No such group.");
 

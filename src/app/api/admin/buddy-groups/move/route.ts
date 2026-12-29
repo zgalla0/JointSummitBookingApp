@@ -5,9 +5,10 @@ import { distinctRosterTitles } from "@/lib/buddy-group-roster";
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const bookingId = typeof (body as { bookingId?: unknown })?.bookingId === "string" ? (body as { bookingId: string }).bookingId : "";
-  const toGroupNumber = Number((body as { toGroupNumber?: unknown })?.toGroupNumber);
+  const rawToGroupNumber = (body as { toGroupNumber?: unknown })?.toGroupNumber;
+  const toGroupNumber = rawToGroupNumber === null ? null : Number(rawToGroupNumber);
 
-  if (!bookingId || !Number.isFinite(toGroupNumber)) {
+  if (!bookingId || (toGroupNumber !== null && !Number.isFinite(toGroupNumber))) {
     return NextResponse.json({ error: { formErrors: ["bookingId and toGroupNumber are required."] } }, { status: 400 });
   }
 
